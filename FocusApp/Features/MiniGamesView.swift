@@ -111,7 +111,8 @@ private struct FlappyPipe: Identifiable {
 private struct FlappyBirdPushUpView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var activeSeconds: TimeInterval = 0
-    @StateObject private var eyeTracker = FrontCameraController()
+    @StateObject private var tracker = FrontCameraController(mode: .pushUp)
+    @State private var start = PushUpStart()
     @State private var birdY: CGFloat = 0
     @State private var birdX: CGFloat = 72
     @State private var pipes: [FlappyPipe] = []
@@ -129,12 +130,12 @@ private struct FlappyBirdPushUpView: View {
         GeometryReader { geometry in
             TimelineView(.animation(
                 minimumInterval: 1.0 / 60.0,
-                paused: !started || gameOver || eyeTracker.eyePosition == nil || scenePhase != .active
+                paused: !started || gameOver || tracker.pushUpSample == nil || scenePhase != .active
             )) { timeline in
                 ZStack {
                     Color.black
-                    if eyeTracker.status == .tracking || eyeTracker.status == .lookingForFace {
-                        FrontCameraPreview(session: eyeTracker.session)
+                    if tracker.status == .tracking || tracker.status == .lookingForPose {
+                        FrontCameraPreview(session: tracker.session)
                             // Keep live camera pixels natural and fully visible.
                             .accessibilityLabel("Live front camera preview")
                     }
@@ -157,17 +158,17 @@ private struct FlappyBirdPushUpView: View {
 
                     if cameraUnavailable {
                         cameraUnavailableView
-                    } else if eyeTracker.status == .requestingPermission || eyeTracker.status == .starting {
+                    } else if tracker.status == .requestingPermission || tracker.status == .starting {
                         ProgressView("Starting camera…")
                             .padding(22)
                             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-                    } else if eyeTracker.eyePosition == nil {
-                        gameMessage("Keep both eyes visible", detail: "Use the front camera in your natural push-up position.")
+                    } else if tracker.pushUpSample == nil {
+                        gameMessage("Get into push-up position", detail: "Keep your shoulders, elbows and wrists in view.")
                     } else if !started || gameOver {
                         VStack(spacing: 10) {
                             Text(gameOver ? "Game Over" : "Ready")
                                 .font(.title2.bold())
-                            Text(gameOver ? "Tap to restart" : "Tap to start · move your eye-line up and down during a push-up. Looking up/down does not steer.")
+                            Text(gameOver ? (start.ready ? "Do a push-up to restart" : "Hold still to restart") : "Do a push-up to start")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -176,13 +177,8 @@ private struct FlappyBirdPushUpView: View {
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
                     }
                 }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onEnded { _ in startOrRestart(in: geometry.size) }
-                )
                 .onAppear { prepare(in: geometry.size) }
-                .onChange(of: eyeTracker.eyePosition) { _, position in
+                .onChange(of: tracker.pushUpSample) { _, position in
                     updateBird(from: position, in: geometry.size)
                 }
                 .onChange(of: timeline.date) { oldDate, newDate in
@@ -193,28 +189,28 @@ private struct FlappyBirdPushUpView: View {
         .background(Color.black)
         .navigationTitle("Flappy Bird Push-Up")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { eyeTracker.start() }
-        .onDisappear { eyeTracker.stop() }
+        .onAppear { tracker.start() }
+        .onDisappear { tracker.stop() }
         .onChange(of: scenePhase) { _, phase in
             lastFrame = .now
-            if phase == .active { eyeTracker.start() }
-            else { eyeTracker.stop() }
+            if phase == .active { tracker.start() }
+            else { tracker.stop() }
         }
     }
 
     private var cameraUnavailable: Bool {
-        [.denied, .unavailable, .failed].contains(eyeTracker.status)
+        [.denied, .unavailable, .failed].contains(tracker.status)
     }
 
     @ViewBuilder
     private var cameraUnavailableView: some View {
         VStack(spacing: 12) {
-            Text(eyeTracker.status == .denied ? "Camera access is off" : "Front camera unavailable")
+            Text(tracker.status == .denied ? "Camera access is off" : "Front camera unavailable")
                 .font(.headline)
-            Text("Eye-position detection is required to play. Pupils and gaze are not tracked.")
+            Text("The front camera tracks your push-ups to move the bird.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            if eyeTracker.status == .denied {
+            if tracker.status == .denied {
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
@@ -239,9 +235,9 @@ private struct FlappyBirdPushUpView: View {
     }
 
     private func drawGame(context: inout GraphicsContext, size: CGSize) {
-        if let sample = eyeTracker.eyePosition {
-            let eye = previewPoint(sample, in: size)
-            context.stroke(Path(ellipseIn: CGRect(x: eye.x - 6, y: eye.y - 6, width: 12, height: 12)),
+        if let sample = tracker.pushUpSample {
+            let shoulder = previewPoint(sample, in: size)
+            context.stroke(Path(ellipseIn: CGRect(x: shoulder.x - 6, y: shoulder.y - 6, width: 12, height: 12)),
                            with: .color(.white.opacity(0.65)), lineWidth: 1)
         }
         FlappyBirdArtwork.draw(context: &context, center: CGPoint(x: birdX, y: birdY), size: birdSize)
@@ -262,47 +258,44 @@ private struct FlappyBirdPushUpView: View {
         lastFrame = .now
     }
 
-    private func startOrRestart(in size: CGSize) {
-        guard let sample = eyeTracker.eyePosition, !cameraUnavailable else { return }
-        if !started || gameOver {
-            eyeTracker.calibrateEyes()
-            positionBesideEye(sample, in: size)
-            pipes = []
-            score = 0
-            activeSeconds = 0
-            timeSincePipe = 0
-            gameOver = false
-            started = true
-            lastFrame = .now
-        }
-    }
-
-    private func previewPoint(_ sample: FrontCameraController.EyePosition, in size: CGSize) -> CGPoint {
+    private func previewPoint(_ sample: FrontCameraController.PushUpSample, in size: CGSize) -> CGPoint {
         func coordinate(_ value: CGFloat, horizontal: Bool) -> CGFloat {
-            CGFloat(EyeTrackingPolicy.previewCoordinate(Double(value),
+            CGFloat(FlappyPreview.previewCoordinate(Double(value),
                 imageWidth: Double(sample.imageSize.width), imageHeight: Double(sample.imageSize.height),
                 viewWidth: Double(size.width), viewHeight: Double(size.height), horizontal: horizontal))
         }
-        return CGPoint(x: coordinate(sample.point.x, horizontal: true), y: coordinate(sample.point.y, horizontal: false))
+        return CGPoint(x: coordinate(sample.shoulder.x, horizontal: true), y: coordinate(sample.shoulder.y, horizontal: false))
     }
 
-    private func positionBesideEye(_ sample: FrontCameraController.EyePosition, in size: CGSize) {
-        let eye = previewPoint(sample, in: size)
-        let x = eye.x > 62 ? eye.x - 42 : eye.x + 42
-        birdX = min(max(birdSize, x), max(birdSize, size.width - birdSize))
-        birdY = min(max(birdSize, eye.y), max(birdSize, size.height - birdSize))
-    }
-
-    private func updateBird(from sample: FrontCameraController.EyePosition?, in size: CGSize) {
-        guard !gameOver, let sample, size.height > 0 else { return }
-        if !started { positionBesideEye(sample, in: size); return }
-        // X stays fixed for the round; only eye-line height steers the bird.
-        let eye = previewPoint(sample, in: size)
-        birdY = min(max(birdSize, eye.y), max(birdSize, size.height - birdSize))
+    private func updateBird(from sample: FrontCameraController.PushUpSample?, in size: CGSize) {
+        guard let sample, size.height > 0, size.width > 0, scenePhase == .active else {
+            start = PushUpStart()
+            return
+        }
+        if !started || gameOver {
+            let begin = start.observe(level: sample.level, at: sample.uptime, restarting: gameOver)
+            if gameOver && !begin { return }
+            let shoulder = previewPoint(sample, in: size)
+            let x = shoulder.x > 62 ? shoulder.x - 42 : shoulder.x + 42
+            birdX = min(max(birdSize, x), max(birdSize, size.width - birdSize))
+            if begin {
+                pipes = []
+                score = 0
+                activeSeconds = 0
+                timeSincePipe = 0
+                gameOver = false
+                started = true
+                lastFrame = .now
+                start = PushUpStart()
+            }
+        }
+        // X stays fixed for the round. Arm extension spans the playfield
+        // independently of the preview's aspect-fill crop.
+        birdY = min(max(birdSize, size.height * sample.level), max(birdSize, size.height - birdSize))
     }
 
     private func advance(from oldDate: Date, to newDate: Date, in size: CGSize) {
-        guard started, !gameOver, eyeTracker.eyePosition != nil, scenePhase == .active, size.width > 0, size.height > 0 else { return }
+        guard started, !gameOver, tracker.pushUpSample != nil, scenePhase == .active, size.width > 0, size.height > 0 else { return }
         let elapsed = newDate.timeIntervalSince(lastFrame)
         let delta = min(0.05, max(0, elapsed > 0 ? elapsed : newDate.timeIntervalSince(oldDate)))
         let step = CGFloat(delta)

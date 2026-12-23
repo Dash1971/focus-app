@@ -4,19 +4,24 @@ import UIKit
 import Vision
 
 final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    enum Mode { case eyePosition, facePresence }
+    enum Mode { case pushUp, facePresence }
     struct FaceSample { let visible: Bool; let uptime: TimeInterval }
-    struct EyePosition: Equatable { let point: CGPoint; let imageSize: CGSize }
+    struct PushUpSample: Equatable {
+        let shoulder: CGPoint
+        let imageSize: CGSize
+        let level: Double
+        let uptime: TimeInterval
+    }
     private let mode: Mode
     @Published private(set) var faceSample: FaceSample?
 
-    init(mode: Mode = .eyePosition) { self.mode = mode; super.init() }
+    init(mode: Mode) { self.mode = mode; super.init() }
 
     enum Status: Equatable {
-        case requestingPermission, starting, lookingForFace, tracking, denied, unavailable, failed
+        case requestingPermission, starting, lookingForFace, lookingForPose, tracking, denied, unavailable, failed
     }
     @Published private(set) var status: Status = .starting
-    @Published private(set) var eyePosition: EyePosition?
+    @Published private(set) var pushUpSample: PushUpSample?
     let session = AVCaptureSession()
 
     // Configuration, frame processing and shutdown share one serial queue.
@@ -24,7 +29,8 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
     private let intentLock = NSLock()
     private var runID: UUID?
     private var configured = false
-    private var filter = EyeTrackingFilter()
+    private lazy var detector = PushUpDetector()
+    private var filter = PushUpTrackingFilter()
 
     func start() {
         intentLock.lock()
@@ -50,12 +56,12 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
 
     func stop() {
         intentLock.lock(); runID = nil; intentLock.unlock()
-        eyePosition = nil
+        pushUpSample = nil
         faceSample = nil
         cameraQueue.async { [weak self] in
             guard let self else { return }
             if self.session.isRunning { self.session.stopRunning() }
-            self.filter = EyeTrackingFilter()
+            self.filter = PushUpTrackingFilter()
         }
     }
 
@@ -70,9 +76,13 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
             guard let self, self.isCurrent(id) else { return }
             if !self.configured, !self.configureSession(id) { return }
             guard self.isCurrent(id) else { return }
-            self.filter = EyeTrackingFilter()
+            self.filter = PushUpTrackingFilter()
             if !self.session.isRunning { self.session.startRunning() }
-            self.publish(nil, status: .lookingForFace, id: id)
+            if self.mode == .pushUp {
+                self.publish(nil, status: self.session.isRunning ? .lookingForPose : .failed, id: id)
+            } else {
+                self.publish(nil, status: .lookingForFace, id: id)
+            }
         }
     }
 
@@ -97,7 +107,12 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
             session.addOutput(output)
             // Rotate/mirror the pixel buffer and preview identically. Vision
             // then receives upright pixels, avoiding the old orientation guess.
-            if let connection = output.connection(with: .video) { configurePortrait(connection) }
+            if let connection = output.connection(with: .video) {
+                configurePortrait(connection)
+            } else if mode == .pushUp {
+                publish(nil, status: .failed, id: id)
+                return false
+            }
             try camera.lockForConfiguration()
             if camera.isExposureModeSupported(.continuousAutoExposure) { camera.exposureMode = .continuousAutoExposure }
             if camera.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { camera.whiteBalanceMode = .continuousAutoWhiteBalance }
@@ -107,15 +122,22 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
         } catch { publish(nil, status: .failed, id: id); return false }
     }
 
-    func calibrateEyes() {
-        cameraQueue.async { [weak self] in self?.filter = EyeTrackingFilter() }
-    }
-
-    private func publish(_ position: EyePosition?, status: Status, id: UUID) {
+    private func publish(_ sample: PushUpSample?, status: Status, id: UUID) {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isCurrent(id) else { return }
-            self.eyePosition = position
-            self.status = status
+            if let sample {
+                // A stopped stream sends no "lost" frame. Expire its last
+                // sample even if capture or Vision stops calling us entirely.
+                let remaining = PushUpTrackingFilter.grace - (ProcessInfo.processInfo.systemUptime - sample.uptime)
+                guard remaining > 0 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
+                    guard let self, self.isCurrent(id), self.pushUpSample?.uptime == sample.uptime else { return }
+                    self.pushUpSample = nil
+                    self.status = .lookingForPose
+                }
+            }
+            self.pushUpSample = sample
+            if self.status != status { self.status = status }
         }
     }
 
@@ -142,34 +164,20 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
             }
             return
         }
-        let request = VNDetectFaceLandmarksRequest()
-        var measurement: Double?
-        var eyeX: Double?
-        var pitch: Double?
-        var roll: Double?
-        do {
-            try VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up, options: [:]).perform([request])
-            if let face = request.results?.max(by: { $0.boundingBox.width < $1.boundingBox.width }),
-               let left = face.landmarks?.leftEye, let right = face.landmarks?.rightEye,
-               let leftCenter = EyeTrackingPolicy.eyeCornerCenter(left.normalizedPoints), let rightCenter = EyeTrackingPolicy.eyeCornerCenter(right.normalizedPoints) {
-                // Eye endpoints stay independent of pupils, gaze and eyelid shape.
-                let reference = leftCenter.x < rightCenter.x ? leftCenter : rightCenter
-                let eyeY = reference.y
-                let frameY = face.boundingBox.minY + eyeY * face.boundingBox.height
-                eyeX = Double(face.boundingBox.minX + min(leftCenter.x, rightCenter.x) * face.boundingBox.width)
-                measurement = EyeTrackingPolicy.screenLevel(eyeY: Double(frameY))
-                pitch = face.pitch?.doubleValue; roll = face.roll?.doubleValue
-            }
-        } catch { measurement = nil }
-        let level = filter.update(measurement, pitch: pitch, roll: roll, at: now)
-        var position: EyePosition?
-        if let level, let eyeX, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-            position = EyePosition(point: CGPoint(x: eyeX, y: level),
-                                   imageSize: CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)))
+        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        let handler = VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up, options: [:])
+        let pose = try? detector.detect(in: handler, aspect: size.width / size.height)
+        guard let level = filter.update(pose, at: now) else {
+            publish(nil, status: .lookingForPose, id: id)
+            return
         }
-        publish(position, status: position == nil ? .lookingForFace : .tracking, id: id)
+        // Missing joints never renew the last valid sample's expiry.
+        guard let pose else { return }
+        let shoulder = CGPoint(x: pose.shoulder.x, y: 1 - pose.shoulder.y)
+        publish(PushUpSample(shoulder: shoulder, imageSize: size, level: level, uptime: now),
+                status: .tracking, id: id)
     }
-
 }
 
 private func configurePortrait(_ connection: AVCaptureConnection) {
@@ -194,5 +202,26 @@ struct FrontCameraPreview: UIViewRepresentable {
             super.layoutSubviews()
             if let connection = previewLayer.connection { configurePortrait(connection) }
         }
+    }
+}
+
+// Runs exclusively on the serial camera queue. Use a single observation's
+// joints so the two arms can never come from different players.
+final class PushUpDetector {
+    private let request = VNDetectHumanBodyPoseRequest()
+
+    func detect(in handler: VNImageRequestHandler, aspect: Double) throws -> PushUpPose? {
+        try handler.perform([request])
+        return request.results?.compactMap { observation -> PushUpPose? in
+            func joint(_ name: VNHumanBodyPoseObservation.JointName) -> CGPoint? {
+                guard let point = try? observation.recognizedPoint(name), point.confidence >= 0.2 else { return nil }
+                return point.location
+            }
+            let left = PushUpPose.Arm(shoulder: joint(.leftShoulder), elbow: joint(.leftElbow),
+                                     wrist: joint(.leftWrist), hip: joint(.leftHip), aspect: aspect)
+            let right = PushUpPose.Arm(shoulder: joint(.rightShoulder), elbow: joint(.rightElbow),
+                                      wrist: joint(.rightWrist), hip: joint(.rightHip), aspect: aspect)
+            return PushUpPose(left: left, right: right)
+        }.max { $0.reach < $1.reach }
     }
 }
