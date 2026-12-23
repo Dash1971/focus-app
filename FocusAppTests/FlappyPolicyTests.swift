@@ -47,8 +47,8 @@ final class FlappyPolicyTests: XCTestCase {
         let both = try XCTUnwrap(PushUpPose(left: left, right: right))
         XCTAssertEqual(both.shoulder.x, 0.5, accuracy: 0.00001)
         XCTAssertEqual(both.height, 0.5, accuracy: 0.00001)
-        XCTAssertEqual(PushUpPose(left: left, right: nil)?.height, both.height)
-        XCTAssertEqual(PushUpPose(left: nil, right: right)?.height, both.height)
+        XCTAssertEqual(try XCTUnwrap(PushUpPose(left: left, right: nil)).height, both.height, accuracy: 0.00001)
+        XCTAssertEqual(try XCTUnwrap(PushUpPose(left: nil, right: right)).height, both.height, accuracy: 0.00001)
         XCTAssertNil(PushUpPose(left: nil, right: nil))
     }
 

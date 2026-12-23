@@ -62,7 +62,7 @@ struct PushUpPose {
         let count = Double(arms.count)
         shoulder = CGPoint(x: arms.map(\.shoulder.x).reduce(0, +) / count,
                            y: arms.map(\.shoulder.y).reduce(0, +) / count)
-        height = arms.reduce(0) { $0 + $1.shoulder.y - $1.wrist.y } / count
+        height = arms.reduce(0) { $0 + ($1.shoulder.y - $1.wrist.y) } / count
         reach = arms.map(\.reach).reduce(0, +) / count
     }
 }
