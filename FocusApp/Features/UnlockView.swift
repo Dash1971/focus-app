@@ -48,6 +48,15 @@ struct UnlockView: View {
         if let remaining = model.waitRemaining, remaining > 0 { camera.start() }
     }
 
+    static func waitMessage(for sample: FrontCameraController.FaceSample?,
+                            now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> String {
+        guard let sample, sample.visible, now >= sample.uptime,
+              now - sample.uptime <= UnlockWait.maximumFrameGap else {
+            return "Keep your face in view. Countdown paused"
+        }
+        return "Keep your face visible"
+    }
+
     private func cameraWait(remaining: Int) -> some View {
         ZStack {
             FrontCameraPreview(session: camera.session)
@@ -58,20 +67,14 @@ struct UnlockView: View {
                 VStack(spacing: 18) {
                     Text("\(remaining)")
                         .font(.system(size: 72, weight: .semibold)).monospacedDigit()
-                    Text(camera.status == .tracking ? "Keep your face visible" : "Keep your face in view · countdown paused")
+                    Text(Self.waitMessage(for: camera.faceSample))
                         .font(.title2).multilineTextAlignment(.center)
-                    Text("Keep your face in the front camera. Brief uncertain detection pauses the countdown without earning time. It resets when your face is gone, or if camera capture stalls. Leaving this screen cancels the wait.")
-                        .multilineTextAlignment(.center)
-                    if [.denied, .unavailable, .failed].contains(camera.status) {
-                        Text(camera.status == .denied ? "Camera access is required for this wait." : "The front camera is unavailable. Access remains locked.")
-                            .font(.headline).multilineTextAlignment(.center)
-                        if camera.status == .denied {
-                            Button("Open Settings") {
-                                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                            }.buttonStyle(.borderedProminent)
-                        }
+                    if camera.status == .denied {
+                        Button("Open Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }.buttonStyle(.borderedProminent)
                     } else if [.starting, .requestingPermission].contains(camera.status) {
-                        ProgressView("Starting camera…")
+                        ProgressView()
                     }
                 }
                 .padding(24)

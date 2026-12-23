@@ -37,6 +37,15 @@ final class UpdateLayoutTests: XCTestCase {
             .background(.black).ignoresSafeArea(), size: CGSize(width: 100, height: 100), name: "pushup_icon")
     }
 
+    func testUnlockWaitShowsOnlyTheCurrentFacePrompt() {
+        let paused = "Keep your face in view. Countdown paused"
+        XCTAssertEqual(UnlockView.waitMessage(for: nil, now: 10), paused)
+        XCTAssertEqual(UnlockView.waitMessage(for: .init(visible: false, uptime: 10), now: 10), paused)
+        let detected = FrontCameraController.FaceSample(visible: true, uptime: 10)
+        XCTAssertEqual(UnlockView.waitMessage(for: detected, now: 10), "Keep your face visible")
+        XCTAssertEqual(UnlockView.waitMessage(for: detected, now: 11), paused)
+    }
+
     func testCaptureActualUnlockLabelWithAccessibleText() async throws {
         // The real label/style, without inventing protected Screen Time tokens.
         let button = Button("Temporary unlock") {}.buttonStyle(LockInPrimaryButtonStyle())
