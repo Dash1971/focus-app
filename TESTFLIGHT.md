@@ -60,7 +60,7 @@ Set the version/build in source, commit it, merge it, and ensure `HEAD` is the e
 clean `origin/main` commit:
 
 ```sh
-python3 scripts/release.py set-version --version 0.4.4 --build 12
+python3 scripts/release.py set-version --version 0.4.5 --build 13
 ```
 
 Then run one command:
@@ -102,12 +102,12 @@ Use a harmless app. Test the oldest supported iOS version and the current releas
 - [ ] Grant and deny/revoke Screen Time authorization; Restrictions must not imply protection without permission.
 - [ ] Select an app: it shields immediately and remains shielded across app closure and overnight with no focus session or schedule.
 - [ ] Test every unlock preset in order: 30 seconds; 1, 5, 10, 15, 25, 30 and 45 minutes; and 1 and 2 hours. Confirm there is no Custom choice and no duration above 2 hours.
-- [ ] For each duration, leave LockIn, keep the unlocked app foregrounded, and measure actual automatic relock time.
+- [ ] For each duration, record the end time. Reopen LockIn several times, switch tabs and apps, then relaunch. Verify the same apps remain accessible and the countdown ends at the original time. Keep the unlocked app foregrounded with LockIn closed and check when the system shield actually returns.
 - [ ] Repeat short-grant tests after force-quitting LockIn, with screen locked, in Low Power Mode, and after reboot. A grant must not remain available indefinitely; investigate any delay.
 - [ ] Repeat across midnight, time-zone changes and manual clock changes. Reopening LockIn should expire inconsistent or elapsed grants.
 - [ ] Set each wait duration; Temporary Unlock opens a full-screen front-camera countdown. Check that the only prompt is “Keep your face visible” when detected and “Keep your face in view. Countdown paused” otherwise. Only face visibility is checked, never gaze or pupils. Open the mouth, change expression and touch the chin: detected face presence must keep earned time. Brief detector dropouts pause without earning time; confirmed absence resets. Stop camera frames and verify no time is credited. The None setting remains immediate. Switching apps, locking the device or leaving LockIn cancels the wait; return requires the full countdown again. The selection form appears only at zero, and access is granted only after selecting items and duration.
 - [ ] While restrictions are active, tap the settings gear and confirm a locked-state message appears immediately, with no settings wait. Blocked apps and the wait duration remain unavailable until temporary access is active. With no active selection, settings may open directly.
-- [ ] Confirm failed monitor registration leaves shields in place; use an injected failure/debugger if needed.
+- [ ] Confirm failed initial monitor registration leaves shields in place. Remove a monitor during an active unlock and reopen LockIn. Verify it restores the monitor for the original end time without cutting access short.
 - [ ] Lock again early, then request a new grant. Old callbacks must not remove shields or cancel a still-valid new grant.
 - [ ] Test individual apps, websites, categories and overlapping selections; other selected items remain shielded during a grant.
 - [ ] Change selection during a grant: the grant ends, the replacement shields apply, and no stale callback restores the old selection.
@@ -120,7 +120,7 @@ Use a harmless app. Test the oldest supported iOS version and the current releas
 - [ ] Start, pause, resume and reset each countdown preset and a custom wheel duration. Switch sections and use fullscreen; elapsed time must remain deadline-based, fullscreen digits must be bold, and the audible completion alert must fire at 00:00 with LockIn foregrounded, backgrounded and force-quit. Verify notification sound permission and device mute/focus behavior.
 - [ ] Start, pause, resume and reset the stopwatch. Switch sections, background/foreground the app and use fullscreen; elapsed time must remain accurate.
 - [ ] Create, edit, disable, re-enable and delete one-time and repeating alarms. Verify each weekday choice, foreground Stop, background notification Stop, audible sound and supported vibration with the device locked and the app force-quit.
-- [ ] Open Mini Games from main navigation. Verify the Flappy card shows the in-game bird and the Pushup card shows the exact supplied two-person image. Allow/deny camera permission and verify denial/unavailable states. Place the phone in front of you with shoulders, elbows and wrists in view. Start a push-up without tapping. Verify the bird moves up and down with your shoulders while X stays fixed. Head movement alone should not steer it. Briefly hide one arm, then step out of view and check that the game pauses and resumes with the same score. After a collision, hold still and do a push-up to restart. Return with Back.
+- [ ] Open Mini Games from main navigation. Verify the Flappy card shows the in-game bird and the Pushup card shows the exact supplied two-person image. Allow/deny camera permission and verify denial/unavailable states. Face the phone at normal push-up distance with your arms outside the frame. Start a push-up without tapping. Verify the bird starts near eye height and follows your head down and up while X stays fixed. Hold low and check for drift. Step out of view and check that the game pauses and resumes with the same score. After a collision, hold still and do a push-up to restart. Return with Back.
 - [ ] For 2, 3 and 4 players, test 5 Rounds, 10 Rounds and Endless. Verify exactly that many Ready buttons and one confirmed 1–3/SKIP card per player per round. Endless continues past round 10 until Finish is confirmed. Verify the summary per-round records, player totals, group total and comparison graph against the actual confirmed cards; unfinished turns must not count. Replay and verify records reset.
 - [ ] Verify Today's Activity shows real Unlocks, elapsed Unlock Time (including an active and early-ended grant), and total iPhone Screen Time including unrestricted apps. Recheck after a minute, after midnight and after relaunch.
 - [ ] On iOS 26.5+, verify the shield says only “This app is blocked.” and Open LockIn launches LockIn while Close app exits the blocked app. On older supported iOS, record the platform-limited Open LockIn behavior and verify Close app still exits.

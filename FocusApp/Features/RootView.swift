@@ -194,7 +194,7 @@ struct RestrictionsView: View {
                     Text("Temporary access")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(grant.deadline.endsAt, style: .timer)
+                    Text(timerInterval: grant.deadline.startedAt...grant.deadline.endsAt, countsDown: true)
                         .font(.headline.monospacedDigit())
                 }
                 .padding(.bottom, 12)

@@ -39,6 +39,18 @@ final class TimePolicyTests: XCTestCase {
         XCTAssertTrue(restored.isActive(now: start.addingTimeInterval(30), uptime: 1030))
         XCTAssertFalse(restored.isActive(now: start.addingTimeInterval(60), uptime: 1060))
     }
+    func testLegacyUnlockSurvivesSleepButStillExpiresAtSavedTimestamp() throws {
+        let start = date(2026, 9, 5)
+        let deadline = UnlockDeadline(seconds: 300, now: start, uptime: 1000)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(deadline)) as? [String: Any])
+        legacy.removeValue(forKey: "includesSleep")
+        let restored = try JSONDecoder().decode(UnlockDeadline.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertTrue(restored.isActive(now: start.addingTimeInterval(200), uptime: 1010))
+        XCTAssertFalse(restored.isActive(now: start.addingTimeInterval(300), uptime: 1010))
+        XCTAssertFalse(restored.isActive(now: start.addingTimeInterval(20), uptime: 1100))
+        XCTAssertEqual(restored.endsAt, deadline.endsAt)
+    }
+
     func testUnlockDurationsAreTheExactSupportedPresets() {
         XCTAssertEqual(TimePolicy.unlockDurations, [30, 60, 300, 600, 900, 1500, 1800, 2700, 3600, 7200])
         XCTAssertFalse(TimePolicy.validDuration(0))

@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import SwiftUI
 import UIKit
 import Vision
@@ -7,9 +8,8 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
     enum Mode { case pushUp, facePresence }
     struct FaceSample { let visible: Bool; let uptime: TimeInterval }
     struct PushUpSample: Equatable {
-        let shoulder: CGPoint
+        let eyeLine: CGPoint
         let imageSize: CGSize
-        let level: Double
         let uptime: TimeInterval
     }
     private let mode: Mode
@@ -18,7 +18,7 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
     init(mode: Mode) { self.mode = mode; super.init() }
 
     enum Status: Equatable {
-        case requestingPermission, starting, lookingForFace, lookingForPose, tracking, denied, unavailable, failed
+        case requestingPermission, starting, lookingForFace, lookingForHead, tracking, denied, unavailable, failed
     }
     @Published private(set) var status: Status = .starting
     @Published private(set) var pushUpSample: PushUpSample?
@@ -29,8 +29,8 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
     private let intentLock = NSLock()
     private var runID: UUID?
     private var configured = false
-    private lazy var detector = PushUpDetector()
-    private var filter = PushUpTrackingFilter()
+    private lazy var detector = HeadDetector()
+    private var filter = HeadTrackingFilter()
 
     func start() {
         intentLock.lock()
@@ -61,7 +61,7 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
         cameraQueue.async { [weak self] in
             guard let self else { return }
             if self.session.isRunning { self.session.stopRunning() }
-            self.filter = PushUpTrackingFilter()
+            self.filter = HeadTrackingFilter()
         }
     }
 
@@ -76,10 +76,10 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
             guard let self, self.isCurrent(id) else { return }
             if !self.configured, !self.configureSession(id) { return }
             guard self.isCurrent(id) else { return }
-            self.filter = PushUpTrackingFilter()
+            self.filter = HeadTrackingFilter()
             if !self.session.isRunning { self.session.startRunning() }
             if self.mode == .pushUp {
-                self.publish(nil, status: self.session.isRunning ? .lookingForPose : .failed, id: id)
+                self.publish(nil, status: self.session.isRunning ? .lookingForHead : .failed, id: id)
             } else {
                 self.publish(nil, status: .lookingForFace, id: id)
             }
@@ -128,12 +128,12 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
             if let sample {
                 // A stopped stream sends no "lost" frame. Expire its last
                 // sample even if capture or Vision stops calling us entirely.
-                let remaining = PushUpTrackingFilter.grace - (ProcessInfo.processInfo.systemUptime - sample.uptime)
+                let remaining = HeadTrackingFilter.grace - (ProcessInfo.processInfo.systemUptime - sample.uptime)
                 guard remaining > 0 else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
                     guard let self, self.isCurrent(id), self.pushUpSample?.uptime == sample.uptime else { return }
                     self.pushUpSample = nil
-                    self.status = .lookingForPose
+                    self.status = .lookingForHead
                 }
             }
             self.pushUpSample = sample
@@ -167,15 +167,14 @@ final class FrontCameraController: NSObject, ObservableObject, AVCaptureVideoDat
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
         let handler = VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up, options: [:])
-        let pose = try? detector.detect(in: handler, aspect: size.width / size.height)
-        guard let level = filter.update(pose, at: now) else {
-            publish(nil, status: .lookingForPose, id: id)
+        let head = detector.detect(in: handler, buffer: buffer)
+        guard let level = filter.update(head, at: now) else {
+            publish(nil, status: .lookingForHead, id: id)
             return
         }
-        // Missing joints never renew the last valid sample's expiry.
-        guard let pose else { return }
-        let shoulder = CGPoint(x: pose.shoulder.x, y: 1 - pose.shoulder.y)
-        publish(PushUpSample(shoulder: shoulder, imageSize: size, level: level, uptime: now),
+        // Held frames must not extend the stream's expiry.
+        guard let head else { return }
+        publish(PushUpSample(eyeLine: CGPoint(x: head.x, y: level), imageSize: size, uptime: now),
                 status: .tracking, id: id)
     }
 }
@@ -205,23 +204,49 @@ struct FrontCameraPreview: UIViewRepresentable {
     }
 }
 
-// Runs exclusively on the serial camera queue. Use a single observation's
-// joints so the two arms can never come from different players.
-final class PushUpDetector {
-    private let request = VNDetectHumanBodyPoseRequest()
+// Game only. No pose, gaze or head-angle gate on a close front-facing player.
+final class HeadDetector {
+    private let faces = VNDetectFaceLandmarksRequest()
+    private let poses = VNDetectHumanBodyPoseRequest()
 
-    func detect(in handler: VNImageRequestHandler, aspect: Double) throws -> PushUpPose? {
-        try handler.perform([request])
-        return request.results?.compactMap { observation -> PushUpPose? in
+    func detect(in handler: VNImageRequestHandler, buffer: CVPixelBuffer) -> CGPoint? {
+        if let point = eyeLine(in: handler) { return point }
+
+        // Very close heads can fill too much of the pose model's input.
+        // Only retry on a miss. The live preview still uses the original frame.
+        let image = CIImage(cvPixelBuffer: buffer)
+        let bounds = image.extent.insetBy(dx: -image.extent.width / 2, dy: -image.extent.height / 2)
+        let padded = image.composited(over: CIImage(color: .black).cropped(to: bounds))
+        guard let point = eyeLine(in: VNImageRequestHandler(ciImage: padded, orientation: .up)) else { return nil }
+        return HeadTrackingFilter.unpad(point)
+    }
+
+    private func eyeLine(in handler: VNImageRequestHandler) -> CGPoint? {
+        if (try? handler.perform([faces])) != nil,
+           let face = faces.results?.max(by: { $0.boundingBox.width < $1.boundingBox.width }) {
+            let box = face.boundingBox
+            let eyes = [face.landmarks?.leftEye, face.landmarks?.rightEye].compactMap { $0 }
+            let points = eyes.flatMap { $0.normalizedPoints }
+            // Fall back to the upper half of the face if the eyes are obscured.
+            let y = points.isEmpty ? 0.6 : points.map(\.y).reduce(0, +) / CGFloat(points.count)
+            return CGPoint(x: box.midX, y: box.minY + y * box.height)
+        }
+
+        // When looking down, a face box may disappear. Vision's head joints
+        // can still follow the player without visible arms or a full body.
+        guard (try? handler.perform([poses])) != nil else { return nil }
+        for pose in poses.results ?? [] {
             func joint(_ name: VNHumanBodyPoseObservation.JointName) -> CGPoint? {
-                guard let point = try? observation.recognizedPoint(name), point.confidence >= 0.2 else { return nil }
+                guard let point = try? pose.recognizedPoint(name), point.confidence >= 0.3 else { return nil }
                 return point.location
             }
-            let left = PushUpPose.Arm(shoulder: joint(.leftShoulder), elbow: joint(.leftElbow),
-                                     wrist: joint(.leftWrist), hip: joint(.leftHip), aspect: aspect)
-            let right = PushUpPose.Arm(shoulder: joint(.rightShoulder), elbow: joint(.rightElbow),
-                                      wrist: joint(.rightWrist), hip: joint(.rightHip), aspect: aspect)
-            return PushUpPose(left: left, right: right)
-        }.max { $0.reach < $1.reach }
+            let eyes = [joint(.leftEye), joint(.rightEye)].compactMap { $0 }
+            if !eyes.isEmpty {
+                return CGPoint(x: eyes.map(\.x).reduce(0, +) / CGFloat(eyes.count),
+                               y: eyes.map(\.y).reduce(0, +) / CGFloat(eyes.count))
+            }
+            if let nose = joint(.nose) { return nose }
+        }
+        return nil
     }
 }

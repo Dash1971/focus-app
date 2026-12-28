@@ -134,7 +134,7 @@ private struct FlappyBirdPushUpView: View {
             )) { timeline in
                 ZStack {
                     Color.black
-                    if tracker.status == .tracking || tracker.status == .lookingForPose {
+                    if tracker.status == .tracking || tracker.status == .lookingForHead {
                         FrontCameraPreview(session: tracker.session)
                             // Keep live camera pixels natural and fully visible.
                             .accessibilityLabel("Live front camera preview")
@@ -163,7 +163,7 @@ private struct FlappyBirdPushUpView: View {
                             .padding(22)
                             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
                     } else if tracker.pushUpSample == nil {
-                        gameMessage("Get into push-up position", detail: "Keep your shoulders, elbows and wrists in view.")
+                        gameMessage("Get into push-up position", detail: "Face the front camera and keep your head in view.")
                     } else if !started || gameOver {
                         VStack(spacing: 10) {
                             Text(gameOver ? "Game Over" : "Ready")
@@ -236,8 +236,8 @@ private struct FlappyBirdPushUpView: View {
 
     private func drawGame(context: inout GraphicsContext, size: CGSize) {
         if let sample = tracker.pushUpSample {
-            let shoulder = previewPoint(sample, in: size)
-            context.stroke(Path(ellipseIn: CGRect(x: shoulder.x - 6, y: shoulder.y - 6, width: 12, height: 12)),
+            let eyeLine = previewPoint(sample, in: size)
+            context.stroke(Path(ellipseIn: CGRect(x: eyeLine.x - 6, y: eyeLine.y - 6, width: 12, height: 12)),
                            with: .color(.white.opacity(0.65)), lineWidth: 1)
         }
         FlappyBirdArtwork.draw(context: &context, center: CGPoint(x: birdX, y: birdY), size: birdSize)
@@ -264,7 +264,7 @@ private struct FlappyBirdPushUpView: View {
                 imageWidth: Double(sample.imageSize.width), imageHeight: Double(sample.imageSize.height),
                 viewWidth: Double(size.width), viewHeight: Double(size.height), horizontal: horizontal))
         }
-        return CGPoint(x: coordinate(sample.shoulder.x, horizontal: true), y: coordinate(sample.shoulder.y, horizontal: false))
+        return CGPoint(x: coordinate(sample.eyeLine.x, horizontal: true), y: coordinate(sample.eyeLine.y, horizontal: false))
     }
 
     private func updateBird(from sample: FrontCameraController.PushUpSample?, in size: CGSize) {
@@ -272,11 +272,11 @@ private struct FlappyBirdPushUpView: View {
             start = PushUpStart()
             return
         }
+        let eyeLine = previewPoint(sample, in: size)
         if !started || gameOver {
-            let begin = start.observe(level: sample.level, at: sample.uptime, restarting: gameOver)
+            let begin = start.observe(level: sample.eyeLine.y, at: sample.uptime, restarting: gameOver)
             if gameOver && !begin { return }
-            let shoulder = previewPoint(sample, in: size)
-            let x = shoulder.x > 62 ? shoulder.x - 42 : shoulder.x + 42
+            let x = eyeLine.x > 62 ? eyeLine.x - 42 : eyeLine.x + 42
             birdX = min(max(birdSize, x), max(birdSize, size.width - birdSize))
             if begin {
                 pipes = []
@@ -289,9 +289,8 @@ private struct FlappyBirdPushUpView: View {
                 start = PushUpStart()
             }
         }
-        // X stays fixed for the round. Arm extension spans the playfield
-        // independently of the preview's aspect-fill crop.
-        birdY = min(max(birdSize, size.height * sample.level), max(birdSize, size.height - birdSize))
+        // Match the cropped camera preview. Only Y changes during a round.
+        birdY = min(max(birdSize, eyeLine.y), max(birdSize, size.height - birdSize))
     }
 
     private func advance(from oldDate: Date, to newDate: Date, in size: CGSize) {

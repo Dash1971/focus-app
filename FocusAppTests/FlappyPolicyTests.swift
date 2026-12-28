@@ -35,41 +35,12 @@ final class FlappyPolicyTests: XCTestCase {
         XCTAssertEqual(before.speed, after.speed, accuracy: 0.001)
     }
 
-    private func arm(_ y: Double, x: Double = 0.35, elbowOffset: Double = 0) -> PushUpPose.Arm? {
-        PushUpPose.Arm(shoulder: CGPoint(x: x, y: y),
-                       elbow: CGPoint(x: x + elbowOffset, y: (y + 0.2) / 2),
-                       wrist: CGPoint(x: x, y: 0.2), aspect: 9.0 / 16.0)
-    }
-
-    func testFrontFacingPoseWorksWithBothArmsOrOneOccluded() throws {
-        let left = arm(0.7)
-        let right = arm(0.7, x: 0.65)
-        let both = try XCTUnwrap(PushUpPose(left: left, right: right))
-        XCTAssertEqual(both.shoulder.x, 0.5, accuracy: 0.00001)
-        XCTAssertEqual(both.height, 0.5, accuracy: 0.00001)
-        XCTAssertEqual(try XCTUnwrap(PushUpPose(left: left, right: nil)).height, both.height, accuracy: 0.00001)
-        XCTAssertEqual(try XCTUnwrap(PushUpPose(left: nil, right: right)).height, both.height, accuracy: 0.00001)
-        XCTAssertNil(PushUpPose(left: nil, right: nil))
-    }
-
-    func testMissingInvalidAndUprightLimbsCannotStartTracking() {
-        let shoulder = CGPoint(x: 0.4, y: 0.7)
-        let elbow = CGPoint(x: 0.4, y: 0.5)
-        let wrist = CGPoint(x: 0.4, y: 0.3)
-        XCTAssertNil(PushUpPose.Arm(shoulder: shoulder, elbow: nil, wrist: wrist, aspect: 1))
-        XCTAssertNil(PushUpPose.Arm(shoulder: shoulder, elbow: elbow, wrist: nil, aspect: 1))
-        XCTAssertNil(PushUpPose.Arm(shoulder: wrist, elbow: elbow, wrist: shoulder, aspect: 1))
-        XCTAssertNil(PushUpPose.Arm(shoulder: shoulder, elbow: elbow, wrist: wrist, hip: wrist, aspect: 1))
-        XCTAssertNil(arm(.nan))
-        XCTAssertNil(arm(1.1))
-    }
-
-    func testShouldersDriveBirdDownAndUpWithPlantedWrists() throws {
-        var filter = PushUpTrackingFilter()
-        let top = PushUpPose(left: arm(0.7), right: nil)
-        let bottom = PushUpPose(left: arm(0.36, elbowOffset: -0.3), right: nil)
+    func testHeadStartsAtPreviewEyeHeightAndFollowsPushUpInBothDirections() throws {
+        var filter = HeadTrackingFilter()
+        let top = CGPoint(x: 0.5, y: 0.76)
+        let bottom = CGPoint(x: 0.5, y: 0.22)
         let high = try XCTUnwrap(filter.update(top, at: 0))
-        XCTAssertLessThan(high, 0.24)
+        XCTAssertEqual(high, 0.24, accuracy: 0.00001)
         var previous = high
         for frame in 1...15 {
             let current = try XCTUnwrap(filter.update(bottom, at: Double(frame) / 30))
@@ -77,36 +48,47 @@ final class FlappyPolicyTests: XCTestCase {
             XCTAssertLessThanOrEqual(current - previous, 2.4 / 30 + 0.00001)
             previous = current
         }
-        XCTAssertGreaterThan(previous, 0.76)
-        for frame in 16...30 {
+        XCTAssertEqual(previous, 0.78, accuracy: 0.003)
+        // Holding low must never auto-center the bird or require a new rep.
+        for frame in 16...1815 {
+            XCTAssertEqual(try XCTUnwrap(filter.update(bottom, at: Double(frame) / 30)), previous)
+        }
+        for frame in 1816...1830 {
             let current = try XCTUnwrap(filter.update(top, at: Double(frame) / 30))
             XCTAssertLessThanOrEqual(current, previous)
             previous = current
         }
-        XCTAssertEqual(previous, high, accuracy: 0.01)
+        XCTAssertEqual(previous, high, accuracy: 0.003)
     }
 
-    func testBriefLossHoldsThenPausesAndReacquiresAtNewScale() throws {
-        var filter = PushUpTrackingFilter()
-        let pose = PushUpPose(left: arm(0.7), right: nil)
-        let high = try XCTUnwrap(filter.update(pose, at: 1))
+    func testBriefLossHoldsThenPausesAndReacquiresWithoutOldCalibration() throws {
+        var filter = HeadTrackingFilter()
+        let head = CGPoint(x: 0.5, y: 0.75)
+        let high = try XCTUnwrap(filter.update(head, at: 1))
         XCTAssertEqual(filter.update(nil, at: 1.1), high)
-        XCTAssertEqual(filter.update(nil, at: 1.2), high)
-        XCTAssertNil(filter.update(nil, at: 1.25))
-        XCTAssertNil(filter.update(pose, at: 1.1))
-        let nearer = PushUpPose(left: arm(0.9), right: nil)
-        XCTAssertEqual(try XCTUnwrap(filter.update(nearer, at: 1.3)), high, accuracy: 0.00001)
+        XCTAssertEqual(filter.update(CGPoint(x: 0.5, y: CGFloat.nan), at: 1.2), high)
+        XCTAssertNil(filter.update(nil, at: 1.3))
+        XCTAssertNil(filter.update(head, at: 1.1))
+        XCTAssertEqual(filter.update(CGPoint(x: 0.4, y: 0.25), at: 1.4), 0.75)
     }
 
-    func testSmoothingRejectsJitterAndIsIndependentOfFrameRate() throws {
-        var thirty = PushUpTrackingFilter()
-        let high = thirty.update(PushUpPose(left: arm(0.7), right: nil), at: 0)
-        XCTAssertEqual(thirty.update(PushUpPose(left: arm(0.699), right: nil), at: 0.1), high)
+    func testHorizontalMotionAndJitterDoNotSteerAndSmoothingIsTimeBased() throws {
+        var thirty = HeadTrackingFilter()
+        let high = thirty.update(CGPoint(x: 0.45, y: 0.7), at: 0)
+        XCTAssertEqual(thirty.update(CGPoint(x: 0.85, y: 0.699), at: 0.1), high)
         var sixty = thirty
-        let lower = PushUpPose(left: arm(0.65), right: nil)
+        let lower = CGPoint(x: 0.5, y: 0.65)
         for frame in 1...3 { _ = thirty.update(lower, at: 0.1 + Double(frame) / 30) }
         for frame in 1...6 { _ = sixty.update(lower, at: 0.1 + Double(frame) / 60) }
         XCTAssertEqual(try XCTUnwrap(thirty.level), try XCTUnwrap(sixty.level), accuracy: 0.000001)
+    }
+
+    func testCloseHeadFallbackUsesTheOriginalPreviewCoordinates() throws {
+        let head = try XCTUnwrap(HeadTrackingFilter.unpad(CGPoint(x: 0.5, y: 0.65)))
+        XCTAssertEqual(head.x, 0.5)
+        XCTAssertEqual(head.y, 0.8, accuracy: 0.00001)
+        XCTAssertNil(HeadTrackingFilter.unpad(CGPoint(x: 0.24, y: 0.5)))
+        XCTAssertNil(HeadTrackingFilter.unpad(CGPoint(x: 0.5, y: 0.76)))
     }
 
     func testHandsFreeStartAndDeliberateRestart() {

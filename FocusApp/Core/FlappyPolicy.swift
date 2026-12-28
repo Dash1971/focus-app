@@ -21,77 +21,32 @@ enum FlappyPreview {
     }
 }
 
-// Vision locations have a bottom-left origin. Measure distances in units of
-// image height so horizontal elbow motion has the right scale in portrait.
-struct PushUpPose {
-    struct Arm {
-        let shoulder: CGPoint
-        let wrist: CGPoint
-        let reach: Double
-
-        init?(shoulder: CGPoint?, elbow: CGPoint?, wrist: CGPoint?, hip: CGPoint? = nil, aspect: Double) {
-            guard let shoulder, let elbow, let wrist, aspect.isFinite, aspect > 0,
-                  [shoulder, elbow, wrist].allSatisfy({ (0...1).contains($0.x) && (0...1).contains($0.y) })
-            else { return nil }
-            func length(_ a: CGPoint, _ b: CGPoint) -> Double {
-                hypot((a.x - b.x) * aspect, a.y - b.y)
-            }
-            let upper = length(shoulder, elbow)
-            let lower = length(elbow, wrist)
-            let reach = upper + lower
-            // Allow bent arms and foreshortening at the bottom of a rep.
-            // Reject tiny/degenerate limbs, raised hands and standing poses.
-            guard min(upper, lower) > 0.015, reach > 0.09,
-                  shoulder.y > wrist.y, elbow.y > wrist.y - 0.05 * reach,
-                  hip.map({ $0.y > shoulder.y - 0.7 * reach }) ?? true else { return nil }
-            self.shoulder = shoulder
-            self.wrist = wrist
-            self.reach = reach
-        }
-    }
-
-    let shoulder: CGPoint
-    let height: Double
-    let reach: Double
-
-    // Use both sides of one observation when possible. The nearer arm alone
-    // can carry the signal when the other arm is occluded or out of frame.
-    init?(left: Arm?, right: Arm?) {
-        let arms = [left, right].compactMap { $0 }
-        guard !arms.isEmpty else { return nil }
-        let count = Double(arms.count)
-        shoulder = CGPoint(x: arms.map(\.shoulder.x).reduce(0, +) / count,
-                           y: arms.map(\.shoulder.y).reduce(0, +) / count)
-        height = arms.reduce(0) { $0 + ($1.shoulder.y - $1.wrist.y) } / count
-        reach = arms.map(\.reach).reduce(0, +) / count
-    }
-}
-
-struct PushUpTrackingFilter {
-    static let grace: TimeInterval = 0.22
+// Vision's origin is at the lower left. Keep an absolute eye-line, even
+// when the player holds the bottom of a push-up for many seconds.
+struct HeadTrackingFilter {
+    static let grace: TimeInterval = 0.25
     private(set) var level: Double?
-    private var reach: Double?
     private var lastValid: TimeInterval?
     private var lastFrame: TimeInterval?
 
-    mutating func update(_ pose: PushUpPose?, at time: TimeInterval) -> Double? {
+    // The original image occupies the center half of each padded dimension.
+    static func unpad(_ point: CGPoint) -> CGPoint? {
+        guard (0.25...0.75).contains(point.x), (0.25...0.75).contains(point.y) else { return nil }
+        return CGPoint(x: 2 * point.x - 0.5, y: 2 * point.y - 0.5)
+    }
+
+    mutating func update(_ head: CGPoint?, at time: TimeInterval) -> Double? {
         guard time.isFinite, time > (lastFrame ?? -.infinity) else { return level }
         lastFrame = time
         let elapsed = time - (lastValid ?? -.infinity)
-        if elapsed > Self.grace { level = nil; reach = nil }
-        guard let pose else { return level }
-        // Use planted wrists as the floor. Keep the arm scale stable through
-        // a bend, even when the upper arm points straight at the camera.
-        let scale = reach ?? pose.reach
-        reach = scale + max(0, pose.reach - scale) * 0.15
-        // Map bent and extended arms across the playable pipe heights.
-        // Screen Y increases downwards, opposite to Vision's vertical axis.
-        let target = min(0.92, max(0.08, 1.16 - pose.height / scale))
+        if elapsed > Self.grace { level = nil }
+        guard let head, (0...1).contains(head.x), (0...1).contains(head.y) else { return level }
+        let target = 1 - head.y
         if let previous = level {
             let change = target - previous
-            let alpha = 1 - exp(-elapsed / 0.065)
+            let alpha = 1 - exp(-elapsed / 0.055)
             let limit = 2.4 * elapsed
-            if abs(change) > 0.006 {
+            if abs(change) > 0.002 {
                 level = previous + min(limit, max(-limit, change * alpha))
             }
         } else {
