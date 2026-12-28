@@ -6,20 +6,31 @@ struct UnlockDeadline: Codable, Equatable {
     let startedUptime: TimeInterval
     let duration: TimeInterval
 
-    init(seconds: Int, now: Date = .now, uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    // Older snapshots measured awake time only. Keep their original end date
+    // across an upgrade, including any time the phone has spent asleep.
+    private let includesSleep: Bool?
+
+    private static var continuousSeconds: TimeInterval {
+        Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+    }
+
+    init(seconds: Int, now: Date = .now, uptime: TimeInterval = Self.continuousSeconds) {
+        includesSleep = true
         duration = TimeInterval(seconds)
         startedAt = now
         endsAt = now.addingTimeInterval(duration)
         startedUptime = uptime
     }
 
-    func isActive(now: Date = .now, uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        // A clock rollback or reboot must never extend access. Reject a changed
-        // boot epoch as well as an elapsed wall-clock or monotonic deadline.
-        let elapsed = uptime - startedUptime
+    func isActive(now: Date = .now, uptime: TimeInterval? = nil) -> Bool {
+        let continuous = includesSleep == true
+        let clock = uptime ?? (continuous ? Self.continuousSeconds : ProcessInfo.processInfo.systemUptime)
+        let elapsed = clock - startedUptime
         let wallElapsed = now.timeIntervalSince(startedAt)
-        return duration > 0 && elapsed >= 0 && elapsed < duration
-            && wallElapsed >= 0 && now < endsAt && abs(wallElapsed - elapsed) < 5
+        // The saved wall deadline is an absolute upper bound. Also reject
+        // reboot, rollback or exceeding the original monotonic time budget.
+        guard elapsed >= 0, elapsed < duration, wallElapsed >= 0, now < endsAt else { return false }
+        return continuous ? abs(wallElapsed - elapsed) < 5 : elapsed - wallElapsed < 5
     }
 }
 

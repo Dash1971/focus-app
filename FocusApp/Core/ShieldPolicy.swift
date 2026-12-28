@@ -6,6 +6,25 @@ import ManagedSettings
 enum ShieldPolicy {
     private static let store = ManagedSettingsStore(named: .init(AppConstants.managedStore))
 
+    // Used on foreground refresh and by every extension callback. An active
+    // grant is read-only: neither token refresh nor stale callbacks may end it.
+    static func reconcile(in shared: SharedStore,
+                          refresh: (inout BlockingState) throws -> Void = refreshTokens,
+                          enforce: (BlockingState) -> Void = apply) throws -> BlockingState {
+        var refreshFailed = false
+        let state = try shared.transaction({ state in
+            state.finishGrant()
+            do { try refresh(&state) }
+            catch { refreshFailed = true }
+            state.pruneUnlockRecords()
+            // Reassert the saved restrictions while holding the lock, even if
+            // writing the expired grant or refreshing its tokens fails.
+            enforce(state)
+        }, when: { $0.grant?.deadline.isActive() != true })
+        if refreshFailed { throw ShieldError.expiredTokens }
+        return state
+    }
+
     static func apply(_ state: BlockingState) {
         let unlocked = state.grant?.selection ?? FamilyActivitySelection()
         let plan = ShieldSelection(
@@ -39,16 +58,8 @@ enum ShieldPolicy {
             result.webDomainTokens = Set(domains)
             return result
         }
-        // Work on copies; a partial refresh must never erase saved selections.
-        let selection = try refreshed(state.selection)
-        var grant = state.grant
-        if let existing = grant {
-            let unlocked = try refreshed(existing.selection)
-            guard selection.contains(unlocked) else { throw ShieldError.expiredTokens }
-            grant = UnlockGrant(id: existing.id, selection: unlocked, deadline: existing.deadline)
-        }
-        state.selection = selection
-        state.grant = grant
+        // Commit the refreshed selection only if every token was recovered.
+        state.selection = try refreshed(state.selection)
     }
 }
 

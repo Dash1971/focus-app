@@ -29,7 +29,14 @@ final class AppModel: ObservableObject {
 
     func refreshFromSharedStore() {
         authorized = AuthorizationCenter.shared.authorizationStatus == .approved
-        do { blocking = try blocker.reconcile(); storageReady = true }
+        let retrying = blocker.retryMonitoringAt != nil
+        do {
+            blocking = try blocker.reconcile()
+            storageReady = true
+            if blocker.retryMonitoringAt != nil && !retrying {
+                lastError = "Screen Time could not confirm automatic relocking. LockIn will retry while open."
+            }
+        }
         catch { storageReady = false; lastError = error.localizedDescription }
     }
 
@@ -91,7 +98,12 @@ final class AppModel: ObservableObject {
 
     private func tick() {
         waitRemaining = unlockWait.remaining()
-        if blocking.grant?.deadline.isActive() == false { refreshFromSharedStore(); WidgetCenter.shared.reloadAllTimelines() }
+        if blocking.grant?.deadline.isActive() == false {
+            refreshFromSharedStore()
+            WidgetCenter.shared.reloadAllTimelines()
+        } else if let retry = blocker.retryMonitoringAt, retry <= .now {
+            refreshFromSharedStore()
+        }
     }
 
     @discardableResult

@@ -20,9 +20,11 @@ final class SharedStore {
 
     @discardableResult
     func transaction(_ change: (inout BlockingState) throws -> Void,
+                     when shouldSave: (BlockingState) -> Bool = { _ in true },
                      afterSave: (BlockingState) -> Void = { _ in }) throws -> BlockingState {
         try withLock {
             var state = try read()
+            guard shouldSave(state) else { return state }
             try change(&state)
             #if os(iOS)
             try JSONEncoder().encode(state).write(to: stateURL(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

@@ -1,5 +1,6 @@
 import XCTest
 import FamilyControls
+import DeviceActivity
 @testable import LockIn
 
 final class SharedStoreTests: XCTestCase {
@@ -121,4 +122,119 @@ final class SharedStoreTests: XCTestCase {
         XCTAssertNil(state.grant)
     }
 
+    @MainActor
+    func testReopeningPreservesGrantAndRepairsOnlyMissingMonitors() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SharedStore(directory: directory, legacyDefaults: nil)
+        // Use an empty token payload in the unsigned host. Real Screen Time
+        // tokens are opaque. ShieldSelection tests cover the actual set math.
+        let grant = UnlockGrant(id: UUID(), selection: .init(), deadline: UnlockDeadline(seconds: 300))
+        try store.transaction {
+            $0.grant = grant
+            $0.unlockRecords = [UnlockRecord(grant: grant)]
+        }
+        let file = directory.appendingPathComponent("blocking-state.v2.json")
+        let saved = try Data(contentsOf: file)
+        let center = RecordingCenter()
+        let name = DeviceActivityName(AppConstants.relockPrefix + grant.id.uuidString)
+        let recovery = DeviceActivityName(AppConstants.recoveryActivity)
+        for _ in 0..<4 {
+            let reopened = SharedStore(directory: directory, legacyDefaults: nil)
+            let controller = BlockingController(center: center, shared: reopened, authorized: { true })
+            for _ in 0..<3 {
+                let state = try controller.reconcile()
+                XCTAssertEqual(state.grant?.id, grant.id)
+                XCTAssertEqual(state.grant?.deadline, grant.deadline)
+                XCTAssertEqual(state.unlockRecords.count, 1)
+                XCTAssertNil(state.unlockRecords.first?.endedAt)
+                XCTAssertEqual(try Data(contentsOf: file), saved)
+            }
+        }
+        XCTAssertEqual(Set(center.activities), [name, recovery])
+        XCTAssertEqual(center.starts.count, 2)
+        XCTAssertTrue(center.stops.isEmpty)
+        let schedule = try XCTUnwrap(center.schedule(for: name))
+        XCTAssertFalse(schedule.repeats)
+        let start = try XCTUnwrap(schedule.intervalStart.date)
+        XCTAssertEqual(start.timeIntervalSince1970, ceil(grant.deadline.endsAt.timeIntervalSince1970), accuracy: 0.001)
+        let end = try XCTUnwrap(schedule.intervalEnd.date)
+        let warning = try XCTUnwrap(schedule.warningTime)
+        XCTAssertGreaterThanOrEqual(end.timeIntervalSince(start), 15 * 60)
+        XCTAssertEqual(warning.hour! * 3600 + warning.minute! * 60 + warning.second!, Int(end.timeIntervalSince(start)) - 15)
+
+        let obsolete = DeviceActivityName(AppConstants.relockPrefix + UUID().uuidString)
+        center.schedules[obsolete] = schedule
+        center.schedules[name] = nil
+        let foreground = BlockingController(center: center, shared: store, authorized: { true })
+        center.failRegistration = true
+        XCTAssertEqual(try foreground.reconcile().grant?.deadline, grant.deadline)
+        XCTAssertNotNil(foreground.retryMonitoringAt)
+        XCTAssertEqual(center.stops, [[obsolete]])
+        XCTAssertEqual(try Data(contentsOf: file), saved)
+        center.failRegistration = false
+        XCTAssertEqual(try foreground.reconcile().grant?.id, grant.id)
+        XCTAssertNil(foreground.retryMonitoringAt)
+        XCTAssertEqual(center.schedule(for: name)?.intervalStart.date, start)
+        XCTAssertEqual(Set(center.activities), [name, recovery])
+    }
+
+    func testExtensionSkipsActiveGrantAndRestoresShieldsAtExpirationEvenOnRefreshFailure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let app = SharedStore(directory: directory, legacyDefaults: nil)
+        let monitor = SharedStore(directory: directory, legacyDefaults: nil)
+        let grant = UnlockGrant(id: UUID(), selection: .init(), deadline: UnlockDeadline(seconds: 30))
+        try app.transaction { $0.grant = grant; $0.unlockRecords = [UnlockRecord(grant: grant)] }
+        var refreshes = 0
+        var applied = 0
+        func callback() throws {
+            _ = try ShieldPolicy.reconcile(in: monitor, refresh: { _ in
+                refreshes += 1
+                throw ShieldError.expiredTokens
+            }, enforce: { state in
+                XCTAssertNil(state.grant)
+                XCTAssertNotNil(state.unlockRecords.first?.endedAt)
+                applied += 1
+            })
+        }
+        try callback()
+        XCTAssertEqual(refreshes, 0)
+        XCTAssertEqual(applied, 0)
+        XCTAssertEqual(try app.load().grant?.deadline, grant.deadline)
+        let expired = UnlockGrant(id: grant.id, selection: grant.selection,
+                                  deadline: UnlockDeadline(seconds: 30, now: Date.now.addingTimeInterval(-31)))
+        try app.transaction { $0.grant = expired; $0.unlockRecords = [UnlockRecord(grant: expired)] }
+        XCTAssertThrowsError(try callback())
+        XCTAssertEqual(refreshes, 1)
+        XCTAssertEqual(applied, 1)
+        let result = try app.load()
+        XCTAssertNil(result.grant)
+        let endedAt = try XCTUnwrap(result.unlockRecords.first?.endedAt)
+        XCTAssertThrowsError(try callback())
+        XCTAssertEqual(try app.load().unlockRecords.first?.endedAt, endedAt)
+        XCTAssertEqual(applied, 2)
+    }
+}
+
+private final class RecordingCenter: ActivityMonitoring {
+    var schedules = [DeviceActivityName: DeviceActivitySchedule]()
+    var starts = [DeviceActivityName]()
+    var stops = [[DeviceActivityName]]()
+    var failRegistration = false
+    var activities: [DeviceActivityName] { Array(schedules.keys) }
+    func schedule(for activity: DeviceActivityName) -> DeviceActivitySchedule? { schedules[activity] }
+    func startMonitoring(_ activity: DeviceActivityName, during schedule: DeviceActivitySchedule,
+                         events: [DeviceActivityEvent.Name: DeviceActivityEvent]) throws {
+        if failRegistration { throw DeviceActivityCenter.MonitoringError.excessiveActivities }
+        starts.append(activity)
+        schedules[activity] = schedule
+    }
+    func stopMonitoring(_ activities: [DeviceActivityName]) {
+        stops.append(activities)
+        if activities.isEmpty { schedules.removeAll() }
+        for name in activities { schedules[name] = nil }
+    }
 }
