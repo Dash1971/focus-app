@@ -60,7 +60,7 @@ Set the version/build in source, commit it, merge it, and ensure `HEAD` is the e
 clean `origin/main` commit:
 
 ```sh
-python3 scripts/release.py set-version --version 0.4.4 --build 12
+python3 scripts/release.py set-version --version 0.4.5 --build 13
 ```
 
 Then run one command:
