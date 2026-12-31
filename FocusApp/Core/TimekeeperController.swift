@@ -39,6 +39,7 @@ final class TimekeeperController: ObservableObject {
     @Published var activeSignal: ActiveTimerSignal?
     @Published var notificationError: String?
 
+    let clock = ClockController()
     private let store: TimekeeperStore
     private let notifications = UNUserNotificationCenter.current()
     private var ticker: Foundation.Timer?
@@ -76,6 +77,7 @@ final class TimekeeperController: ObservableObject {
     var stopwatchElapsed: TimeInterval { state.stopwatch.elapsed(at: now) }
 
     func refresh() {
+        clock.refresh()
         reconcile(at: .now)
         rescheduleActiveNotifications()
     }
@@ -189,6 +191,7 @@ final class TimekeeperController: ObservableObject {
 
     private func tick() {
         now = .now
+        clock.tick(at: now, alarmActive: activeSignal != nil)
         if let deadline = state.countdown.deadline, deadline <= now {
             state.countdown.deadline = nil
             state.countdown.pausedRemainingSeconds = 0
@@ -414,6 +417,8 @@ final class NotificationBridge: NSObject, UIApplicationDelegate, UNUserNotificat
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        // Clock handles foreground beats itself, without presenting a ringing alarm.
+        if notification.request.identifier.hasPrefix(ClockSound.prefix) { return [] }
         NotificationCenter.default.post(
             name: .lockInNotificationFired,
             object: nil,
@@ -428,6 +433,7 @@ final class NotificationBridge: NSObject, UIApplicationDelegate, UNUserNotificat
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
+        if response.notification.request.identifier.hasPrefix(ClockSound.prefix) { return }
         NotificationCenter.default.post(
             name: .lockInNotificationFired,
             object: nil,

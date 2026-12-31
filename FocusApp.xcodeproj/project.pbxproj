@@ -27,6 +27,7 @@
 		2D691A285CA7537B27148ACA /* DeviceActivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1BB1901C3F9E7E8AA7D2C1C8 /* DeviceActivity.framework */; };
 		305503BB6B866EEF67915FAE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E2F769EF957716ACF22626BD /* PrivacyInfo.xcprivacy */; };
 		342DA69F03FB7A930D654ACF /* TimekeeperModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C390BF61A31FFF0E97CB80 /* TimekeeperModelsTests.swift */; };
+		C10C00000000000000000009 /* ClockModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10C00000000000000000008 /* ClockModelsTests.swift */; };
 		352E781859B19DEB6E07A8BE /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 155189F946780C1384AD5D5E /* AVFoundation.framework */; };
 		364FFEF1C896948FAB912324 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D9ABD5894900C2E396A2FC77 /* WidgetKit.framework */; };
 		3803AB6D44D6C24E9BB71DE0 /* HabitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA87C539215470199B77CDB /* HabitsView.swift */; };
@@ -68,6 +69,7 @@
 		A703E899A312A99F9BC1F760 /* ManagedSettings.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7757549C6B22A1C3F05ADBD5 /* ManagedSettings.framework */; };
 		A84028C2201E98AAE8BCEE6B /* FocusApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60FE75BBA70FEEEFB89E11CD /* FocusApp.swift */; };
 		AC5FC8478676D71097F54B0B /* TimekeeperModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43F8D6750B5FDF8CC29543D /* TimekeeperModels.swift */; };
+		C10C00000000000000000001 /* ClockModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10C00000000000000000000 /* ClockModels.swift */; };
 		AC8AA72484036AD9E9BE1777 /* TimePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3945C56FA79B192D5FE9E4A /* TimePolicyTests.swift */; };
 		B0165D26FF16A5BCD2778962 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2CA54E5F1CB85ECAD6B07F83 /* Foundation.framework */; };
 		B2AE7E5E4A3F4ADE5031605D /* SharedStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE4F5F94D2BD5598AB6D6023 /* SharedStoreTests.swift */; };
@@ -86,6 +88,9 @@
 		D35A9179729F8A952CA7430E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2CA54E5F1CB85ECAD6B07F83 /* Foundation.framework */; };
 		D5D3BADD7AD895A52B9DE11C /* AccessPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A7F904570EFDA1C361979E /* AccessPolicy.swift */; };
 		D65597609812D53FC9879C51 /* TimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C7A2B26DEF1C98476BF93EC /* TimerView.swift */; };
+		C10C00000000000000000007 /* ClockController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10C00000000000000000006 /* ClockController.swift */; };
+		C10C00000000000000000005 /* ClockSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10C00000000000000000004 /* ClockSettingsView.swift */; };
+		C10C00000000000000000003 /* ClockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10C00000000000000000002 /* ClockView.swift */; };
 		D7A000000000000000000004 /* ExtensionKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D7A000000000000000000003 /* ExtensionKit.framework */; };
 		DB35CE999BB3A2D35EDC314B /* AccessPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A7F904570EFDA1C361979E /* AccessPolicy.swift */; };
 		DCEE15DF334584C3369FD0C9 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 10914D84E8062F818739783F /* SwiftUI.framework */; };
@@ -193,11 +198,15 @@
 		2CA54E5F1CB85ECAD6B07F83 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		2ECA558C79C6EAD4EADA8E72 /* TimekeeperController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TimekeeperController.swift; path = FocusApp/Core/TimekeeperController.swift; sourceTree = "<group>"; };
 		31C390BF61A31FFF0E97CB80 /* TimekeeperModelsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TimekeeperModelsTests.swift; path = FocusAppTests/TimekeeperModelsTests.swift; sourceTree = "<group>"; };
+		C10C00000000000000000008 /* ClockModelsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClockModelsTests.swift; path = FocusAppTests/ClockModelsTests.swift; sourceTree = "<group>"; };
 		320F694DD2965466C1092EB7 /* ShieldActionExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShieldActionExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		350F76B619C767457E0F4A53 /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = "<group>"; };
 		370A133FFDDFD9B5575C4679 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = FocusApp/Resources/Assets.xcassets; sourceTree = "<group>"; };
 		3E43FC28DAED2BE8D5D00DF4 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = "<group>"; };
 		4C7A2B26DEF1C98476BF93EC /* TimerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TimerView.swift; path = FocusApp/Features/TimerView.swift; sourceTree = "<group>"; };
+		C10C00000000000000000006 /* ClockController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClockController.swift; path = FocusApp/Features/ClockController.swift; sourceTree = "<group>"; };
+		C10C00000000000000000004 /* ClockSettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClockSettingsView.swift; path = FocusApp/Features/ClockSettingsView.swift; sourceTree = "<group>"; };
+		C10C00000000000000000002 /* ClockView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClockView.swift; path = FocusApp/Features/ClockView.swift; sourceTree = "<group>"; };
 		4EA87C539215470199B77CDB /* HabitsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HabitsView.swift; path = FocusApp/Features/HabitsView.swift; sourceTree = "<group>"; };
 		4EC18E008E0EB6B6A59CF2AF /* ShieldConfigurationExtension.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ShieldConfigurationExtension.swift; path = Extensions/ShieldConfiguration/ShieldConfigurationExtension.swift; sourceTree = "<group>"; };
 		53B4DBF27F1162F732635528 /* FamilyControls.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FamilyControls.framework; path = System/Library/Frameworks/FamilyControls.framework; sourceTree = "<group>"; };
@@ -232,6 +241,7 @@
 		B1F7E8DD6B2E54E3D7FA069B /* FamilyControls.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FamilyControls.framework; path = System/Library/Frameworks/FamilyControls.framework; sourceTree = "<group>"; };
 		B1FA7E8CD1BD48FB0AFBE7B4 /* FrontCamera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FocusApp/Features/FrontCamera.swift; sourceTree = "<group>"; };
 		B43F8D6750B5FDF8CC29543D /* TimekeeperModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TimekeeperModels.swift; path = FocusApp/Core/TimekeeperModels.swift; sourceTree = "<group>"; };
+		C10C00000000000000000000 /* ClockModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ClockModels.swift; path = FocusApp/Core/ClockModels.swift; sourceTree = "<group>"; };
 		B6855B2A5C385C1ADD874089 /* DeviceActivityMonitorExtension.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DeviceActivityMonitorExtension.swift; path = Extensions/DeviceActivityMonitor/DeviceActivityMonitorExtension.swift; sourceTree = "<group>"; };
 		C3945C56FA79B192D5FE9E4A /* TimePolicyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TimePolicyTests.swift; path = FocusAppTests/TimePolicyTests.swift; sourceTree = "<group>"; };
 		C75E82C297FB55D368FE601D /* SharedStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedStore.swift; path = FocusApp/Core/SharedStore.swift; sourceTree = "<group>"; };
@@ -391,6 +401,7 @@
 				28058112C8E5337EAAAAD21B /* TimePolicy.swift */,
 				2ECA558C79C6EAD4EADA8E72 /* TimekeeperController.swift */,
 				B43F8D6750B5FDF8CC29543D /* TimekeeperModels.swift */,
+				C10C00000000000000000000 /* ClockModels.swift */,
 				103D21E0736DF801C7519319 /* CalendarView.swift */,
 				B1FA7E8CD1BD48FB0AFBE7B4 /* FrontCamera.swift */,
 				4EA87C539215470199B77CDB /* HabitsView.swift */,
@@ -398,6 +409,9 @@
 				2121845D60CC80D1818926CF /* NotesView.swift */,
 				ACC25C6A47B3FCB619C53696 /* RootView.swift */,
 				4C7A2B26DEF1C98476BF93EC /* TimerView.swift */,
+				C10C00000000000000000006 /* ClockController.swift */,
+				C10C00000000000000000004 /* ClockSettingsView.swift */,
+				C10C00000000000000000002 /* ClockView.swift */,
 				ADF8196057299A0B7D86F276 /* UnlockView.swift */,
 				370A133FFDDFD9B5575C4679 /* Assets.xcassets */,
 				A110C10C0000000000000002 /* LockInAlert.aiff */,
@@ -411,6 +425,7 @@
 				CE4F5F94D2BD5598AB6D6023 /* SharedStoreTests.swift */,
 				C3945C56FA79B192D5FE9E4A /* TimePolicyTests.swift */,
 				31C390BF61A31FFF0E97CB80 /* TimekeeperModelsTests.swift */,
+				C10C00000000000000000008 /* ClockModelsTests.swift */,
 				F696E02AA15BC969C3E9B045 /* PushupGame.swift */,
 				6A3FA3EDF732839FE77951B9 /* PushupChallengeView.swift */,
 				1C93D7E5D6C496B55245B6E9 /* PushupGameTests.swift */,
@@ -682,6 +697,7 @@
 				74BD7184724E6DF7F0AA74F5 /* TimePolicy.swift in Sources */,
 				ED957E838DCFCACE5AD19AE9 /* TimekeeperController.swift in Sources */,
 				AC5FC8478676D71097F54B0B /* TimekeeperModels.swift in Sources */,
+				C10C00000000000000000001 /* ClockModels.swift in Sources */,
 				D23291E506AC5A96EFBCD8FE /* CalendarView.swift in Sources */,
 				C4A76D9E06523A03F5EE307D /* FrontCamera.swift in Sources */,
 				3803AB6D44D6C24E9BB71DE0 /* HabitsView.swift in Sources */,
@@ -689,6 +705,9 @@
 				61990C5D4A04A39FD59199BA /* NotesView.swift in Sources */,
 				64D5311100D2B5FB92EDBC30 /* RootView.swift in Sources */,
 				D65597609812D53FC9879C51 /* TimerView.swift in Sources */,
+				C10C00000000000000000007 /* ClockController.swift in Sources */,
+				C10C00000000000000000005 /* ClockSettingsView.swift in Sources */,
+				C10C00000000000000000003 /* ClockView.swift in Sources */,
 				12F24AD7D7F20CF88359317E /* UnlockView.swift in Sources */,
 				C9754A9240D988CAD623ED4F /* PushupGame.swift in Sources */,
 				1B5BDABEE13585D4FF7A8CB1 /* PushupChallengeView.swift in Sources */,
@@ -748,6 +767,7 @@
 				B2AE7E5E4A3F4ADE5031605D /* SharedStoreTests.swift in Sources */,
 				AC8AA72484036AD9E9BE1777 /* TimePolicyTests.swift in Sources */,
 				342DA69F03FB7A930D654ACF /* TimekeeperModelsTests.swift in Sources */,
+				C10C00000000000000000009 /* ClockModelsTests.swift in Sources */,
 				49D56247A6ADE46B722B64B5 /* PushupGameTests.swift in Sources */,
 				56491A56CA1A9DA9F5F696BA /* AccessPolicyTests.swift in Sources */,
 				BF596BCD1B835DBDCDF2D136 /* FlappyPolicyTests.swift in Sources */,
