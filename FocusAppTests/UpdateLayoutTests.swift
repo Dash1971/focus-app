@@ -7,6 +7,13 @@ import UIKit
 // tokens or treating an unsigned simulator as proof of real-device enforcement.
 @MainActor
 final class UpdateLayoutTests: XCTestCase {
+    func testAppSupportsOnlyUprightPortrait() throws {
+        let app = UIApplication.shared
+        let scene = try XCTUnwrap(app.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = try XCTUnwrap(scene.windows.first)
+        XCTAssertEqual(app.supportedInterfaceOrientations(for: window), .portrait)
+    }
+
     func testCaptureCompactAndLargeRestrictionsLayouts() async throws {
         for (label, size) in [("compact", CGSize(width: 320, height: 568)),
                               ("large", CGSize(width: 440, height: 956))] {
