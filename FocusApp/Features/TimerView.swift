@@ -1,9 +1,10 @@
 import SwiftUI
 
 private enum TimerSection: String, CaseIterable, Identifiable {
-    case countdown = "Countdown"
+    case countdown = "Timer"
     case stopwatch = "Stopwatch"
     case alarm = "Alarm"
+    case clock = "Clock"
     var id: String { rawValue }
 }
 
@@ -21,7 +22,7 @@ struct TimerView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Picker("Timer mode", selection: $section) {
+                Picker("Time mode", selection: $section) {
                     ForEach(TimerSection.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -33,18 +34,22 @@ struct TimerView: View {
                     StopwatchPanel { fullscreenClock = .stopwatch }
                 case .alarm:
                     AlarmsPanel(editingAlarm: $editingAlarm)
+                case .clock:
+                    ClockPanel(clock: timekeeper.clock)
                 }
             }
             .padding()
         }
         .background(Color.black)
-        .navigationTitle("Timer")
+        .navigationTitle("Time")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { editingAlarm = Alarm.newOneTimeAlarm() } label: {
-                    Image(systemName: "plus")
+            if section != .clock {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { editingAlarm = Alarm.newOneTimeAlarm() } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Add alarm")
                 }
-                .accessibilityLabel("Add alarm")
             }
         }
         .sheet(item: $editingAlarm) {

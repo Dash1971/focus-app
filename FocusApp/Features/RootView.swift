@@ -7,7 +7,7 @@ private enum MainSection: String, CaseIterable, Identifiable {
     case calendar = "Calendar"
     case habits = "Habits"
     case notes = "Notes"
-    case timer = "Timer"
+    case timer = "Time"
     case miniGames = "Mini Games"
 
     var id: String { rawValue }

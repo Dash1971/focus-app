@@ -54,6 +54,34 @@ final class UpdateLayoutTests: XCTestCase {
         try await capture(button, size: CGSize(width: 320, height: 240), name: "unlock_button_accessible")
     }
 
+    func testClockLayouts() async throws {
+        var prefs = ClockPreferences()
+        prefs.twentyFourHour = false
+        prefs.date.visible.insert(.year)
+        let instant = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31,
+                                                                  hour: 21, minute: 58, second: 49))!
+        for (style, size) in [(ClockPreferences.Style.digital, CGSize(width: 288, height: 220)),
+                              (.flip, CGSize(width: 844, height: 360)),
+                              (.minimal, CGSize(width: 375, height: 740))] {
+            prefs.style = style
+            try await capture(ClockFace(preferences: prefs, instant: instant), size: size, name: "clock_\(style)")
+        }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let clock = ClockController(defaults: defaults)
+        prefs.style = .flip
+        prefs.chime.enabled = true
+        clock.preferences = prefs
+        try await capture(DeskClock(clock: clock), size: CGSize(width: 390, height: 844), name: "clock_fullscreen")
+        for page in ClockSettingsView.Page.allCases {
+            try await capture(ClockSettingsView(clock: clock, page: page).tint(.white),
+                              size: CGSize(width: 375, height: 740), name: "clock_\(page.rawValue)")
+        }
+        try await capture(ScrollView { ClockPanel(clock: clock).padding() }
+            .background(.black).tint(.white), size: CGSize(width: 320, height: 440), name: "clock_panel")
+    }
+
     private func capture<V: View>(_ root: V, size: CGSize, name: String,
                                   clearUnsignedError: () -> Void = {}) async throws {
             let host = UIHostingController(rootView: root)

@@ -6,10 +6,12 @@ A local-first iPhone app for keeping distractions locked and organizing everyday
 
 ## Version 0.4 next build
 
-- Six directly accessible sections: Restrictions, Calendar, Habits, Notes, Timer and Mini Games.
+- Six directly accessible sections: Restrictions, Calendar, Habits, Notes, Time and Mini Games.
 - A focused Restrictions dashboard with real daily unlock count, elapsed unlock time and whole-device iPhone Screen Time. Active restrictions protect blocked-item and unlock-delay configuration until a real temporary grant is active. Waiting alone does not open settings.
 - Calendar-only event management with a locale-safe Gregorian 2026 → 2027 progress bar and an independent real-date today marker. A read-only holiday overlay adds Japanese public holidays and selected worldwide observances without touching saved events; moving dates are recalculated for each year.
 - Card-based daily, weekly, monthly and yearly habit grids with individually editable day cells.
+- **Time → Clock** shows device time in Standard Digital, Flip Clock or Minimal style. Tap Customize for a live preview of the layout, font, size, spacing, colors, time format and optional date fields. Drag the date rows to change their order. Full screen keeps the display awake while active. Tap to bring the controls back.
+- Hourly chimes are off by default. Add a half-hour chime, preview three sounds and adjust volume under Customize → Chime. Play outside Clock uses local notifications in the background.
 - Persistent countdown and stopwatch state, wheel-based custom countdown entry, six presets and a distraction-free fullscreen clock with an almost screen-filling display.
 - One-time and weekday-repeat alarms backed by iOS local notifications, including sound, supported vibration and a Stop action when the app is not open.
 - Flappy Bird Push-Up uses a full-opacity, natural-color front-camera preview for on-device head tracking. Face the phone with your head in view. The bird follows your eye height and stays low while you hold a low position. Start with a push-up. Hold still after a collision, then start another push-up to restart.
@@ -18,7 +20,7 @@ A local-first iPhone app for keeping distractions locked and organizing everyday
 - The Restrictions activity card keeps live local unlock counters visible independently of Apple's Total Screen Time report. Missing report data shows “—”, not an invented zero. Short unlocks display seconds; finished grants use observed relock time.
 - A minimal blocked-app shield with Open LockIn and Close app actions. Opening the parent controls app directly from a shield requires iOS 26.5 or newer; earlier iOS versions keep the shield in place when Open LockIn is tapped because Apple exposes no parent-app launch response there.
 
-Notification permission is required for countdowns and alarms to alert while LockIn is not active. Delivery, sound and vibration remain subject to iOS notification, Focus and device-sound settings.
+Notification permission is required for countdowns, alarms and optional background chimes to alert while LockIn is not active. Delivery, sound and vibration remain subject to iOS notification, Focus and device-sound settings.
 
 ## Version 0.3 blocking redesign
 
